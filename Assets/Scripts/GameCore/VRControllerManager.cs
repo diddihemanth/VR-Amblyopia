@@ -1,6 +1,8 @@
 using UnityEngine;
 using System.Collections.Generic;
 using UnityEngine.XR;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 public class VRControllerManager : MonoBehaviour
 {
@@ -200,6 +202,69 @@ public class VRControllerManager : MonoBehaviour
             {
                 stick.CatchStick(handNode);
                 Debug.Log("[VR] Catch registered via laser.");
+                return;
+            }
+        }
+
+        // Try UI raycast as fallback if we didn't hit a target stick
+        RaycastUI(origin, direction);
+    }
+
+    void RaycastUI(Vector3 origin, Vector3 direction)
+    {
+        if (EventSystem.current == null) return;
+
+        Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsSortMode.None);
+        foreach (var canvas in canvases)
+        {
+            if (!canvas.gameObject.activeInHierarchy || canvas.renderMode != RenderMode.WorldSpace)
+                continue;
+
+            RectTransform rect = canvas.GetComponent<RectTransform>();
+            Plane plane = new Plane(-rect.forward, rect.position);
+            Ray ray = new Ray(origin, direction);
+
+            if (plane.Raycast(ray, out float enter))
+            {
+                Vector3 hitPoint = ray.GetPoint(enter);
+                Vector3 localHit = rect.InverseTransformPoint(hitPoint);
+
+                if (rect.rect.Contains(localHit))
+                {
+                    if (Camera.main != null)
+                    {
+                        Vector2 screenPos = Camera.main.WorldToScreenPoint(hitPoint);
+                        PointerEventData pointerData = new PointerEventData(EventSystem.current);
+                        pointerData.position = screenPos;
+
+                        List<RaycastResult> results = new List<RaycastResult>();
+                        EventSystem.current.RaycastAll(pointerData, results);
+
+                        foreach (var result in results)
+                        {
+                            GameObject hitObj = result.gameObject;
+
+                            // Check for Buttons
+                            Button btn = hitObj.GetComponentInParent<Button>();
+                            if (btn != null)
+                            {
+                                btn.onClick.Invoke();
+                                Debug.Log("[VR UI] Clicked button: " + btn.gameObject.name);
+                                return;
+                            }
+
+                            // Check for InputFields
+                            InputField input = hitObj.GetComponentInParent<InputField>();
+                            if (input != null)
+                            {
+                                input.Select();
+                                input.ActivateInputField();
+                                Debug.Log("[VR UI] Focused input field: " + input.gameObject.name);
+                                return;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
