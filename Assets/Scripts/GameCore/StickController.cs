@@ -15,7 +15,8 @@ public class StickController : MonoBehaviour
     public float fallSpeed = 4f;
     public static float ringY = 0.8f;
 
-    bool caught;
+    public bool caught;
+    public bool isDistractor = false;
     bool dropped;
     float hangTimer;
     Renderer rend;
@@ -31,6 +32,7 @@ public class StickController : MonoBehaviour
     {
         mode = gameMode;
         caught = false;
+        isDistractor = false;
         dropped = false;
         hangTimer = 0f;
         releaseScheduled = false;
@@ -59,6 +61,13 @@ public class StickController : MonoBehaviour
     {
         if (rend == null)
             return;
+
+        if (isDistractor)
+        {
+            // Distractors are bright red to indicate danger
+            rend.material.color = Color.red;
+            return;
+        }
 
         if (mode == GameMode.Baseline)
         {
@@ -111,36 +120,51 @@ public class StickController : MonoBehaviour
             !SessionManager.Instance.isSessionStarted)
             return;
 
-        if (isHanging)
+        if (!isHanging)
         {
-            hangTimer += Time.deltaTime;
-            if (hangTimer >= hangDuration)
+            transform.position += Vector3.down * fallSpeed * Time.deltaTime;
+            transform.Rotate(Vector3.forward * 30f * Time.deltaTime);
+            
+            if (transform.position.y < ringY && !dropped)
             {
-                isHanging = false;
                 dropped = true;
-                spawnTime = Time.time;
-                ProceduralAudio.Instance?.PlayDrop();
+                if (!caught)
+                {
+                    if (mode == GameMode.Baseline)
+                        BaselineTestManager.Instance?.RecordMiss(targetEye);
+                    else
+                        SessionManager.Instance?.RecordMiss();
+                        
+                    ScheduleRelease(1.0f);
+                }
             }
         }
-        else if (dropped)
+        else
         {
-            transform.Translate(Vector3.down * fallSpeed * Time.deltaTime);
-            transform.Rotate(Vector3.forward * 30f * Time.deltaTime);
-
-            if (transform.position.y < ringY - 0.3f)
+            if (hangDuration > 0f && hangDuration < 100f)
             {
-                if (mode == GameMode.Baseline)
-                    BaselineTestManager.Instance?.RecordMiss(targetEye);
-                else
-                    SessionManager.Instance?.RecordMiss();
-
-                ReleaseNow();
+                hangTimer += Time.deltaTime;
+                if (hangTimer >= hangDuration)
+                {
+                    isHanging = false;
+                    spawnTime = Time.time;
+                    ProceduralAudio.Instance?.PlayDrop();
+                }
             }
         }
     }
 
     void OnMouseDown()
     {
+        CatchStick(null);
+    }
+
+    void OnTriggerEnter(Collider other)
+    {
+        if (caught || isHanging) return;
+        if (other.attachedRigidbody == null) return;
+        
+        // When the player's VR hand or controller collides with the stick, catch it!
         CatchStick(null);
     }
 
@@ -157,7 +181,7 @@ public class StickController : MonoBehaviour
         if (mode == GameMode.Baseline)
             BaselineTestManager.Instance?.RecordCatch(targetEye, rt, depthErr, depthValue, transform.position, catchingHand);
         else
-            SessionManager.Instance?.RecordCatch(rt, depthErr, depthValue, transform.position, catchingHand);
+            SessionManager.Instance?.RecordCatch(rt, depthErr, depthValue, transform.position, catchingHand, isDistractor);
 
         if (rend != null)
             rend.material.color = Color.white;

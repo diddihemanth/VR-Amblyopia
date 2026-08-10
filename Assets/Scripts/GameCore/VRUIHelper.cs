@@ -18,13 +18,20 @@ public static class VRUIHelper
 
     public static void EnsureEventSystem()
     {
-        if (Object.FindFirstObjectByType<EventSystem>() != null)
-            return;
-
-        GameObject eventSystem = new GameObject("EventSystem");
-        eventSystem.AddComponent<EventSystem>();
-        eventSystem.AddComponent<StandaloneInputModule>();
-        Debug.Log("[UI] Added missing EventSystem to the scene.");
+        var eventSystemObj = Object.FindFirstObjectByType<EventSystem>()?.gameObject;
+        if (eventSystemObj == null)
+        {
+            eventSystemObj = new GameObject("EventSystem");
+            eventSystemObj.AddComponent<EventSystem>();
+            Debug.Log("[UI] Added missing EventSystem to the scene.");
+        }
+        
+        if (eventSystemObj.GetComponent<StandaloneInputModule>() == null)
+        {
+            // Force StandaloneInputModule instead of InputSystemUIInputModule because 
+            // the new Input System requires manual action asset mapping at runtime which breaks mouse clicks!
+            eventSystemObj.AddComponent<StandaloneInputModule>();
+        }
     }
 
     public static Canvas CreateWorldCanvas(string name, float distance = 2f, Vector2? panelSize = null)
@@ -40,17 +47,31 @@ public static class VRUIHelper
         // No CanvasScaler needed for World Space Canvas to avoid font scaling bugs
 
         canvasObj.AddComponent<GraphicRaycaster>();
+        
+        // We completely removed the Meta PointableCanvas because we use our own physical touchscreen system 
+        // via UIHandTouch.cs, and it was causing read-only compiler errors!
 
         RectTransform rect = canvasObj.GetComponent<RectTransform>();
         rect.sizeDelta = size;
         rect.localScale = Vector3.one * WorldScale;
 
-        Transform anchor = GetUIAnchor();
-        canvasObj.transform.SetParent(anchor, false);
-        canvasObj.transform.localPosition = new Vector3(0f, 0f, distance);
-        canvasObj.transform.localRotation = Quaternion.identity;
+        Camera cam = Camera.main;
+        if (cam != null)
+        {
+            canvasObj.transform.position = cam.transform.position + cam.transform.forward * distance;
+            canvasObj.transform.rotation = Quaternion.LookRotation(cam.transform.forward);
+            
+            // Adjust height to be roughly at chest/eye level, but never underground
+            Vector3 pos = canvasObj.transform.position;
+            pos.y = Mathf.Max(1.0f, cam.transform.position.y - 0.2f);
+            canvasObj.transform.position = pos;
+        }
+        else
+        {
+            canvasObj.transform.position = new Vector3(0f, 1.5f, distance);
+        }
 
-        canvasObj.AddComponent<VRUICanvasFollow>();
+        // We do NOT add VRUICanvasFollow because that makes the UI run away from you if you step toward it!
         return canvas;
     }
 
@@ -113,6 +134,12 @@ public static class VRUIHelper
 
         InputField inputField = obj.AddComponent<InputField>();
         inputField.targetGraphic = img;
+        
+        // Attach the VR Keyboard Manager to listen for pinches on this field
+        obj.AddComponent<VRKeyboardManager>();
+
+        var touch = obj.AddComponent<UIHandTouch>();
+        touch.selectable = inputField;
 
         GameObject textObj = new GameObject("Text");
         textObj.transform.SetParent(obj.transform, false);
@@ -169,6 +196,9 @@ public static class VRUIHelper
         btnTextRect.anchorMax = Vector2.one;
         btnTextRect.offsetMin = Vector2.zero;
         btnTextRect.offsetMax = Vector2.zero;
+
+        var touch = btnObj.AddComponent<UIHandTouch>();
+        touch.selectable = btn;
 
         return btn;
     }

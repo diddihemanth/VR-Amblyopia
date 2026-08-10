@@ -65,16 +65,11 @@ public class SessionManager : MonoBehaviour
 
         if (VRControllerManager.Instance == null)
             new GameObject("VRControllerManager").AddComponent<VRControllerManager>();
+            
+        if (VoiceoverManager.Instance == null)
+            new GameObject("VoiceoverManager").AddComponent<VoiceoverManager>();
 
-        signInUI = PatientSignInUI.Create(
-            "PATIENT SIGN-IN (THERAPY)",
-            "START THERAPY",
-            showEyeSelection: false,
-            patientID, patientName, patientAge,
-            defaultEye: eyeAffected,
-            OnSignInComplete,
-            showBaselineRequiredHint: requireBaseline,
-            baselineSceneName: baselineSceneName);
+        DoctorSetupUI.Launch(patientID, patientName, patientAge, OnSignInComplete);
     }
 
     void OnSignInComplete(PatientSignInResult result)
@@ -87,13 +82,13 @@ public class SessionManager : MonoBehaviour
         {
             if (!PatientDataService.TryLoadBaseline(patientID, out BaselineResult baseline))
             {
-                signInUI.ShowWarning("Baseline test required! Use GO TO BASELINE TEST first for Patient ID: " + patientID);
+                Debug.LogWarning("Baseline test required! Use GO TO BASELINE TEST first for Patient ID: " + patientID);
                 return;
             }
 
             if (!PatientDataService.HasValidBaseline(patientID, out baseline))
             {
-                signInUI.ShowWarning("Baseline found but no weaker eye was detected. Please re-run the baseline test.");
+                Debug.LogWarning("Baseline found but no weaker eye was detected. Please re-run the baseline test.");
                 return;
             }
 
@@ -124,12 +119,81 @@ public class SessionManager : MonoBehaviour
             Debug.Log("[Therapy] Both eyes mode — contrast at 100%.");
         }
 
-        signInUI.Destroy();
-        signInUI = null;
+        CreateUI(eyeAffected);
 
+        // Step 2: Patient Clap to Start
+        var gestureStart = gameObject.AddComponent<GestureStartUI>();
+        gestureStart.Show("CLAP YOUR HANDS TO START", () => 
+        {
+            StartCoroutine(StartSessionRoutine());
+        });
+    }
+
+    System.Collections.IEnumerator StartSessionRoutine()
+    {
+        // 1. Play Voiceover
+        if (VoiceoverManager.Instance != null)
+        {
+            VoiceoverManager.Instance.Play("phase1"); 
+            float len = VoiceoverManager.Instance.GetClipLength("phase1");
+            yield return new WaitForSeconds(Mathf.Max(1f, len + 0.2f));
+        }
+
+        // 2. Countdown Animation
+        Canvas canvas = uiCanvas.GetComponent<Canvas>();
+        GameObject giantTextObj = new GameObject("GiantCountdown");
+        giantTextObj.transform.SetParent(canvas.transform, false);
+        var rect = giantTextObj.AddComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(0, 50f);
+        rect.sizeDelta = new Vector2(800, 400);
+
+        var gText = giantTextObj.AddComponent<Text>();
+        gText.font = VRUIHelper.GetDefaultFont();
+        gText.alignment = TextAnchor.MiddleCenter;
+        gText.color = Color.yellow;
+        
+        string[] countdownSequence = { "3", "2", "1", "GO!" };
+        string[] voiceSequence = { "3", "2", "1", "go" };
+
+        for (int i = 0; i < countdownSequence.Length; i++)
+        {
+            gText.text = countdownSequence[i];
+            gText.color = (i == 3) ? Color.green : Color.yellow;
+            
+            if (VoiceoverManager.Instance != null)
+                VoiceoverManager.Instance.Play(voiceSequence[i]);
+
+            float t = 0;
+            float duration = (i == 3) ? 1.5f : 1.0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                float normalizedTime = t / duration;
+                float scale = Mathf.Lerp(250f, 120f, Mathf.Pow(normalizedTime, 0.5f));
+                gText.fontSize = Mathf.RoundToInt(scale);
+                
+                if (normalizedTime > 0.8f)
+                {
+                    Color c = gText.color;
+                    c.a = 1f - ((normalizedTime - 0.8f) * 5f);
+                    gText.color = c;
+                }
+                else
+                {
+                    Color c = gText.color;
+                    c.a = 1f;
+                    gText.color = c;
+                }
+                yield return null;
+            }
+        }
+        Destroy(giantTextObj);
+
+        // 3. Start Actual Session
         sessionStart = Time.time;
         isSessionStarted = true;
-        CreateUI(eyeAffected);
 
         if (backgroundMusic != null && audioSource != null)
         {
@@ -139,12 +203,14 @@ public class SessionManager : MonoBehaviour
         }
     }
 
+    private GameObject headerPanel;
+
     void CreateUI(string trainingEye)
     {
         Canvas canvas = VRUIHelper.CreateWorldCanvas("GameplayCanvas", 2f, new Vector2(900f, 200f));
         uiCanvas = canvas.gameObject;
 
-        GameObject headerPanel = new GameObject("HeaderPanel");
+        headerPanel = new GameObject("HeaderPanel");
         headerPanel.transform.SetParent(canvas.transform, false);
         RectTransform headerRect = headerPanel.AddComponent<RectTransform>();
         headerRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -175,19 +241,29 @@ public class SessionManager : MonoBehaviour
             "", 26, Vector2.zero, new Vector2(580f, 380f), TextAnchor.MiddleCenter);
     }
 
-    public void RecordCatch(float rt, float depthErr, float depth, Vector3 catchPosition, UnityEngine.XR.XRNode? handNode)
+    public void RecordCatch(float rt, float depthErr, float depth, Vector3 catchPosition, UnityEngine.XR.XRNode? handNode, bool isDistractor)
     {
         if (!active) return;
         catches++;
         totalRT       += rt;
         totalDepthErr += depthErr;
 
-        int pts = 10;
-        if (rt < 0.5f)        pts += 10;
-        else if (rt < 1.0f)   pts += 5;
-        if (depthErr < 0.5f)  pts += 10;
-        else if (depthErr < 1.0f) pts += 5;
+        int pts = 0;
+        if (isDistractor)
+        {
+            pts = -1; // Penalty for catching distractor
+        }
+        else
+        {
+            pts = 2; // Normal base catch
+            if (rt < 0.5f)        pts += 2;
+            else if (rt < 1.0f)   pts += 1;
+            if (depthErr < 0.5f)  pts += 2;
+            else if (depthErr < 1.0f) pts += 1;
+        }
+        
         points += pts;
+        if (points < 0) points = 0; // Don't let score go negative
 
         if (scoreText != null)
             scoreText.text = "SCORE: " + points;
@@ -196,7 +272,9 @@ public class SessionManager : MonoBehaviour
         {
             if (handNode.HasValue)
                 VRControllerManager.Instance.TriggerVibration(handNode.Value, 0.5f, 0.12f);
-            VRControllerManager.Instance.SpawnScoreText(catchPosition, "+" + pts, new Color(0.2f, 0.8f, 1f));
+            
+            Color floatColor = isDistractor ? Color.red : new Color(0.2f, 0.8f, 1f);
+            VRControllerManager.Instance.SpawnScoreText(catchPosition, (pts > 0 ? "+" : "") + pts, floatColor);
         }
 
         ProceduralAudio.Instance?.PlayCatch();
@@ -204,7 +282,7 @@ public class SessionManager : MonoBehaviour
         if (catchSFX != null && audioSource != null)
             audioSource.PlayOneShot(catchSFX);
 
-        Debug.Log($"CATCH — RT:{rt:F3}s | DepthErr:{depthErr:F3}m | +{pts}pts");
+        Debug.Log($"CATCH — RT:{rt:F3}s | DepthErr:{depthErr:F3}m | {(pts > 0 ? "+" : "")}{pts}pts");
     }
 
     public void RecordMiss()
@@ -218,6 +296,9 @@ public class SessionManager : MonoBehaviour
     {
         if (!active) return;
         active = false;
+
+        if (headerPanel != null)
+            headerPanel.SetActive(false);
 
         float avgRT    = catches > 0 ? totalRT / catches : 0f;
         float avgDepth = catches > 0 ? totalDepthErr / catches : 0f;
@@ -262,8 +343,8 @@ public class SessionManager : MonoBehaviour
         {
             endScreenPanel.SetActive(true);
             string stars = "⭐";
-            if (points >= 150) stars = "⭐⭐⭐ Excellent!";
-            else if (points >= 80) stars = "⭐⭐ Great Job!";
+            if (points >= 50) stars = "⭐⭐⭐ Excellent!";
+            else if (points >= 20) stars = "⭐⭐ Great Job!";
             else stars = "⭐ Well Done!";
 
             string vsBaseline = "";
@@ -284,6 +365,20 @@ public class SessionManager : MonoBehaviour
 
     void Update()
     {
+        if (Input.GetKeyDown(KeyCode.Space) && isSessionStarted && active)
+        {
+            // Simulate catch for PC testing
+            var sticks = Object.FindObjectsByType<StickController>(FindObjectsSortMode.None);
+            foreach (var s in sticks)
+            {
+                if (s.gameObject.activeInHierarchy && !s.isHanging && !s.caught)
+                {
+                    s.CatchStick(null);
+                    break;
+                }
+            }
+        }
+
         if (active && isSessionStarted)
         {
             float elapsed = Time.time - sessionStart;

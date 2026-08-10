@@ -50,7 +50,7 @@ public class PatientSignInUI
         string defaultPatientName, int defaultAge, bool showBaselineRequiredHint, string baselineSceneName)
     {
         float panelHeight = showEyeSelection ? 420f : showBaselineRequiredHint ? 380f : 320f;
-        Canvas canvas = VRUIHelper.CreateWorldCanvas("SignInCanvas", 2f, new Vector2(800f, panelHeight + 80f));
+        Canvas canvas = VRUIHelper.CreateWorldCanvas("SignInCanvas", 0.6f, new Vector2(800f, panelHeight + 80f));
         Root = canvas.gameObject;
 
         GameObject panelObj = VRUIHelper.CreatePanel(canvas.transform, new Vector2(620f, panelHeight));

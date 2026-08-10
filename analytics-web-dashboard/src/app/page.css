@@ -1,0 +1,259 @@
+.dashboard-container {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+}
+
+/* Loading & Error */
+.loading, .error {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  font-size: 1.5rem;
+  color: var(--text-secondary);
+}
+.error { color: var(--accent-red); }
+
+/* Sidebar */
+.sidebar {
+  width: 320px;
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-header {
+  padding: 30px 20px;
+  border-bottom: 1px solid var(--border-color);
+}
+.sidebar-header h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+.sidebar-header p {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.patient-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 10px;
+}
+.no-data {
+  text-align: center;
+  color: var(--text-secondary);
+  margin-top: 20px;
+}
+
+.patient-btn {
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 15px 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.patient-btn:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.patient-btn.active {
+  background: var(--glass-bg);
+  border-color: var(--accent-red);
+  box-shadow: 0 4px 20px rgba(255, 46, 99, 0.2);
+}
+.patient-name {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+.patient-date {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+/* Main Content */
+.main-content {
+  flex: 1;
+  padding: 40px;
+  overflow-y: auto;
+}
+.empty-state {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+}
+
+.content-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 30px 40px;
+  margin-bottom: 30px;
+}
+.header-info h1 {
+  font-size: 2.5rem;
+  margin-bottom: 5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.header-info p {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+.header-date {
+  background: var(--bg-dark);
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.download-btn {
+  background: linear-gradient(90deg, var(--accent-red), var(--accent-cyan));
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.download-btn:hover {
+  opacity: 0.9;
+}
+
+.diagnosis-banner {
+  padding: 25px;
+  text-align: center;
+  margin-bottom: 30px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-dark);
+}
+.diagnosis-banner h2 {
+  color: var(--text-primary);
+  font-size: 1.4rem;
+  letter-spacing: 1px;
+}
+.diagnosis-banner.has-amblyopia {
+  border-color: var(--accent-red);
+  background: rgba(255, 46, 99, 0.05); /* very subtle pink tint */
+}
+.diagnosis-banner.has-amblyopia h2 {
+  color: var(--accent-red);
+}
+
+/* Metrics Grid */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
+}
+
+.eye-card {
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1px solid var(--border-color);
+}
+.eye-card h3 {
+  font-size: 1.2rem;
+  color: var(--text-secondary);
+  margin-bottom: 25px;
+  letter-spacing: 2px;
+}
+
+/* Give Left eye Cyan theme and Right eye Pink theme */
+.left-eye h3 {
+  color: var(--accent-cyan);
+}
+.right-eye h3 {
+  color: var(--accent-red);
+}
+
+.score-circle {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 40px;
+  border: 4px solid var(--text-secondary);
+}
+
+.left-eye .score-circle {
+  border-color: var(--accent-cyan);
+}
+
+.right-eye .score-circle {
+  border-color: var(--accent-red);
+}
+
+.score-circle span {
+  font-size: 3rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.score-circle label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 5px;
+}
+
+/* Stats */
+.stat-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.stat-label {
+  width: 120px;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+.stat-value {
+  width: 80px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.stat-bar-bg {
+  flex: 1;
+  height: 8px;
+  background: var(--bg-dark);
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 0 15px;
+  border: 1px solid var(--border-color);
+}
+.stat-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.left-eye .stat-bar-fill {
+  background: var(--accent-cyan);
+}
+.right-eye .stat-bar-fill {
+  background: var(--accent-red);
+}

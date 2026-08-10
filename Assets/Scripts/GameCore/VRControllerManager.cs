@@ -147,47 +147,65 @@ public class VRControllerManager : MonoBehaviour
         var devices = new List<InputDevice>();
         InputDevices.GetDevicesAtXRNode(node, devices);
 
+        bool isActive = false;
+        Vector3 pos = Vector3.zero;
+        Quaternion rot = Quaternion.identity;
+        bool triggerPressed = false;
+
+        // Try Unity Native XR first (Controllers)
         if (devices.Count > 0)
         {
-            InputDevice device = devices[0];
+            var device = devices[0];
+            isActive = true;
+            if (device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)) pos = p;
+            if (device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion r)) rot = r;
+            if (device.TryGetFeatureValue(CommonUsages.triggerButton, out bool triggerDown)) triggerPressed = triggerDown;
+        }
+        
+        // Try Meta OVRInput fallback (Bare Hands or Controllers)
+        OVRInput.Controller ovrController = node == XRNode.LeftHand ? OVRInput.Controller.LHand : OVRInput.Controller.RHand;
+        
+        if (!isActive)
+        {
+            // IsControllerConnected often fails for bare hands. Just check if we are getting a valid tracked position.
+            Vector3 ovrPos = OVRInput.GetLocalControllerPosition(ovrController);
+            if (ovrPos != Vector3.zero)
+            {
+                isActive = true;
+                pos = ovrPos;
+                rot = OVRInput.GetLocalControllerRotation(ovrController);
+            }
+        }
+
+        if (isActive)
+        {
+            // Meta Hand Pinch Check
+            if (!triggerPressed)
+            {
+                // Check multiple possible Meta pinch mappings to guarantee detection
+                bool pinchOne = OVRInput.Get(OVRInput.Button.One, ovrController);
+                bool pinchTrigger = OVRInput.Get(OVRInput.Button.PrimaryIndexTrigger, ovrController);
+                float triggerAxis = OVRInput.Get(OVRInput.Axis1D.PrimaryIndexTrigger, ovrController);
+                
+                triggerPressed = pinchOne || pinchTrigger || (triggerAxis > 0.5f);
+            }
+
             anchor.gameObject.SetActive(true);
+            anchor.localPosition = pos;
+            anchor.localRotation = rot;
 
-            // Sync tracked position and rotation
-            if (device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 pos))
-            {
-                anchor.localPosition = pos;
-            }
-            if (device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rot))
-            {
-                anchor.localRotation = rot;
-            }
+            laser.enabled = false; // Lasers removed as requested (using Poke interaction now)
 
-            // Sync Laser Pointer vertices
-            Vector3 laserStart = anchor.position;
-            Vector3 laserDir = anchor.forward;
-            Vector3 laserEnd = laserStart + laserDir * 15f;
-
-            laser.SetPosition(0, laserStart);
-            laser.SetPosition(1, laserEnd);
-
-            // Fetch physical trigger state
-            bool triggerPressed = false;
-            if (device.TryGetFeatureValue(CommonUsages.triggerButton, out bool triggerDown))
-            {
-                triggerPressed = triggerDown;
-            }
-
-            // Trigger down event (Click)
             if (triggerPressed && !prevTriggerState)
             {
-                PerformLaserClick(laserStart, laserDir, node);
+                PerformLaserClick(anchor.position, anchor.forward, node);
             }
 
             prevTriggerState = triggerPressed;
         }
         else
         {
-            // Hide controllers if not actively connected
+            // Hide if not actively connected
             anchor.gameObject.SetActive(false);
         }
     }
